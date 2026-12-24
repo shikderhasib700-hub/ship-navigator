@@ -1,96 +1,149 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
- <meta charset="UTF-8">
- <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
- <meta name="theme-color" content="#0b1f33">
- <title>Ship Navigator</title>
- <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
- <style>
- * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
- html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; background: #0b1f33; color: #e8eef4; }
- #map { position: absolute; inset: 0; background: #0b1f33; }
- #topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 1000; display: flex; align-items: center; gap: 10px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); background: linear-gradient(180deg, rgba(11,31,51,.95), rgba(11,31,51,.75)); backdrop-filter: blur(8px); }
- #statusDot { width: 12px; height: 12px; border-radius: 50%; background: #888; flex: 0 0 auto; }
- #statusDot.good { background: #22c55e; animation: pulse 2s infinite; }
- #statusDot.weak { background: #f59e0b; }
- #statusDot.lost { background: #ef4444; }
- @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.6); } 70% { box-shadow: 0 0 0 10px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
- #statusText { font-weight: 700; font-size: 14px; letter-spacing: .5px; }
- #panel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1000; background: rgba(11,31,51,.96); backdrop-filter: blur(10px); border-top: 1px solid rgba(255,255,255,.1); border-radius: 18px 18px 0 0; padding: 14px 16px; padding-bottom: max(14px, env(safe-area-inset-bottom)); transition: transform .3s ease; }
- #panel.collapsed { transform: translateY(calc(100% - 52px)); }
- #handle { width: 40px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.3); margin: 0 auto 10px; cursor: pointer; }
- .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
- .cell { background: rgba(255,255,255,.06); border-radius: 10px; padding: 8px 10px; }
- .cell .k { font-size: 10px; color: #8fa6bd; text-transform: uppercase; letter-spacing: .5px; }
- .cell .v { font-size: 15px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
- #actions { display: flex; gap: 10px; margin-top: 12px; }
- button { flex: 1; font-size: 14px; font-weight: 600; padding: 12px; border-radius: 10px; border: none; cursor: pointer; color: #fff; background: #1e5f8f; }
- button.primary { background: #0a7d4f; }
- button.ghost { background: rgba(255,255,255,.1); }
- #shipMarker { font-size: 26px; filter: drop-shadow(0 0 6px rgba(34,197,94,.9)); }
- </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0b1f33">
+<title>Ship Navigator</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+ margin: 0; height: 100%; overflow: hidden;
+ font-family: system-ui, -apple-system, sans-serif;
+ background: #0b1f33; color: #e8eef4;
+  }
+  #map { position: absolute; inset: 0; background: #0b1f33; }
+
+  #topbar {
+ position: absolute; top: 0; left: 0; right: 0; z-index: 1000;
+ display: flex; align-items: center; gap: 10px;
+ padding: 10px 12px;
+ padding-top: max(10px, env(safe-area-inset-top));
+ background: linear-gradient(180deg, rgba(11,31,51,.95), rgba(11,31,51,.75));
+ backdrop-filter: blur(8px);
+  }
+  #statusDot {
+ width: 12px; height: 12px; border-radius: 50%;
+ background: #888; flex-shrink: 0;
+ transition: background .3s;
+  }
+  #statusDot.ok   { background: #2ecc71; }
+  #statusDot.weak { background: #f1c40f; }
+  #statusDot.lost { background: #e74c3c; }
+
+  #statusText { font-size: 13px; font-weight: 600; letter-spacing: .5px; }
+
+  #panel {
+ position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 1000;
+ padding-bottom: max(12px, env(safe-area-inset-bottom));
+ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .card {
+ background: rgba(11,31,51,.9);
+ border: 1px solid rgba(255,255,255,.12);
+ border-radius: 12px; padding: 10px 8px; text-align: center;
+ backdrop-filter: blur(8px);
+  }
+  .card .label { font-size: 10px; opacity: .65; letter-spacing: 1px; }
+  .card .value { font-size: 16px; font-weight: 700; margin-top: 4px; }
+</style>
 </head>
 <body>
 
-<div id="topbar">
- <div id="statusDot"></div>
- <div id="statusText">CONNECTING...</div>
-</div>
-
 <div id="map"></div>
 
-<div id="panel" class="collapsed">
- <div id="handle"></div>
- <div class="grid">
- <div class="cell"><div class="k">Latitude</div><div class="v" id="lat">-</div></div>
- <div class="cell"><div class="k">Longitude</div><div class="v" id="lon">-</div></div>
- <div class="cell"><div class="k">Speed</div><div class="v" id="speed">-</div></div>
- <div class="cell"><div class="k">Heading</div><div class="v" id="head">-</div></div>
- </div>
- <div id="actions">
- <button class="primary" onclick="map.setView(marker ? marker.getLatLng() : \[0,0\], 15)">Live Track</button>
- <button class="ghost" onclick="document.getElementById('panel').classList.toggle('collapsed')">Toggle</button>
- </div>
+<div id="topbar">
+  <div id="statusDot"></div>
+  <div id="statusText">CONNECTING...</div>
+</div>
+
+<div id="panel">
+  <div class="card"><div class="label">SPEED</div><div class="value" id="speed">0.0</div></div>
+  <div class="card"><div class="label">HEADING</div><div class="value" id="heading">0°</div></div>
+  <div class="card"><div class="label">ACCURACY</div><div class="value" id="accuracy">--</div></div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
- const map = L.map('map', { zoomControl: false }).setView(\[0, 0\], 2);
- L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(map);
+  const statusDot  = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const speedEl    = document.getElementById('speed');
+  const headingEl  = document.getElementById('heading');
+  const accuracyEl = document.getElementById('accuracy');
 
- let marker = null, accuracyCircle = null;
- const latEl = document.getElementById('lat'), lonEl = document.getElementById('lon');
- const speedEl = document.getElementById('speed'), headEl = document.getElementById('head');
- const dot = document.getElementById('statusDot'), statusText = document.getElementById('statusText');
+  function setStatus(state, text) {
+ statusDot.className = state;
+ statusText.textContent = text;
+  }
 
- function setStatus(state, text) { dot.className = state; statusText.textContent = text; }
+  const map = L.map('map', { zoomControl: false }).setView(\[23.8103, 90.4125\], 13);
 
- function updatePosition(pos) {
- const { latitude, longitude, speed, heading, accuracy } = pos.coords;
- latEl.textContent = latitude.toFixed(6);
- lonEl.textContent = longitude.toFixed(6);
- speedEl.textContent = speed != null ? (speed * 3.6).toFixed(1) + ' km/h' : '-';
- headEl.textContent = heading != null ? heading.toFixed(0) + '°' : '-';
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+ maxZoom: 19,
+ attribution: '&copy; OpenStreetMap'
+  }).addTo(map);
 
- const latlng = \[latitude, longitude\];
+  const shipIcon = L.divIcon({
+ className: '',
+ html: '<div style="font-size:26px;line-height:1;transform-origin:center;">🚢</div>',
+ iconSize: \[26, 26\],
+ iconAnchor: \[13, 13\]
+  });
+
+  let marker = null;
+  let firstFix = true;
+
+  function updatePosition(pos) {
+ const lat = pos.coords.latitude;
+ const lng = pos.coords.longitude;
+ const acc = pos.coords.accuracy;
+
+ const speedKmh = (pos.coords.speed != null && !isNaN(pos.coords.speed))
+ ? (pos.coords.speed * 3.6).toFixed(1) : '0.0';
+ const heading = (pos.coords.heading != null && !isNaN(pos.coords.heading))
+ ? pos.coords.heading.toFixed(0) : '0';
+
+ speedEl.textContent    = speedKmh + ' km/h';
+ headingEl.textContent  = heading + '°';
+ accuracyEl.textContent = acc ? Math.round(acc) + ' m' : '--';
+
  if (!marker) {
- marker = L.marker(latlng, { icon: L.divIcon({ className: '', html: '<div id="shipMarker">🚢</div>', iconSize: \[30, 30\] }) }).addTo(map);
- accuracyCircle = L.circle(latlng, { radius: accuracy, color: '#22c55e', weight: 1, fillOpacity: 0.1 }).addTo(map);
- map.setView(latlng, 15);
+ marker = L.marker(\[lat, lng\], { icon: shipIcon }).addTo(map);
  } else {
- marker.setLatLng(latlng);
- accuracyCircle.setLatLng(latlng).setRadius(accuracy);
- }
- setStatus('good', 'TRACKING');
+ marker.setLatLng(\[lat, lng\]);
  }
 
- if ('geolocation' in navigator) {
- setStatus('weak', 'LOCATING...');
- navigator.geolocation.watchPosition(updatePosition, () => setStatus('lost', 'ERROR'), { enableHighAccuracy: true });
+ if (firstFix) {
+ map.setView(\[lat, lng\], 16);
+ firstFix = false;
  } else {
- setStatus('lost', 'NOT SUPPORTED');
+ map.panTo(\[lat, lng\], { animate: true });
  }
+
+ setStatus('ok', 'LIVE');
+  }
+
+  function onError(err) {
+ if (err.code === 1) {
+ setStatus('lost', 'LOCATION BLOCKED');
+ } else if (err.code === 2) {
+ setStatus('lost', 'GPS UNAVAILABLE');
+ } else {
+ setStatus('weak', 'SEARCHING...');
+ }
+  }
+
+  if ('geolocation' in navigator) {
+ setStatus('weak', 'LOCATING...');
+ navigator.geolocation.watchPosition(updatePosition, onError, {
+ enableHighAccuracy: true,
+ maximumAge: 0,
+ timeout: 20000
+ });
+  } else {
+ setStatus('lost', 'NOT SUPPORTED');
+  }
 </script>
 </body>
 </html>
